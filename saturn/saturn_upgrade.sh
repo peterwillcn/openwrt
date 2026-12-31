@@ -17,7 +17,7 @@ Usage: sh saturn_upgrade.sh [options] openwrt-...-erofs-sysupgrade.bin
   --activate         Persist a direct bootcmd after read-back; no auto rollback
   --yes              Skip the confirmation prompt
   -h, --help         Show this message
-For stock Nokia XS-010S-Q / XS-010X-Q (CA8271S), 128 KiB erase blocks, 6+40 MiB slots.
+For stock Nokia XS-010S-Q / XS-010X-Q (CA8271S / CA8271A), 128 KiB erase blocks, 6+40 MiB slots.
 EOF
 }
 
@@ -527,7 +527,7 @@ stockcmd='run setparts process setbootargs setdtbargs b'
 [ "$activate" = 0 ] || check_env
 echo "$board_label: stock $active -> OpenWrt $target (mtd$dt, mtd$kernel, mtd$rootfs)"
 if [ "$board" = nokia_xs-010x-q ]; then
-	echo "Note: ensure /lib/firmware/mvl_10gphy_fw.hdr is present in the OpenWrt image for 88X3310 10G RJ45."
+	echo "Note: Marvell 88X3310 10G RJ45 PHY uses /lib/firmware/mvl_10gphy_fw.hdr (bundled in nokia_xs-010x-q images)."
 fi
 [ -z "$standby" ] || echo "Will detach standby $standby on mtd$rootfs before writing"
 validate_image

@@ -1,8 +1,8 @@
-# Nokia XS-010X-Q (Cortina CA8271S + Marvell 88X3310) Support
+# Nokia XS-010X-Q (Cortina CA8271A + Marvell 88X3310) Support
 
 ## Hardware Summary
 
-The Nokia XS-010X-Q is a standalone 10G XGS-PON ONT built on the same Cortina Access Saturn **CA8271S** (Rev D, MIPS Taroko V0.2, 128 MiB DDR3, 128 MiB `MX35LF1GE4AB` SPI-NAND) platform as the Nokia XS-010S-Q SFP+ stick, with two board-level differences:
+The Nokia XS-010X-Q is a standalone 10G XGS-PON ONT built on the Cortina Access Saturn **CA8271A** (`saturn-sfu`, MIPS Taroko V0.2, 128 MiB DDR3, 128 MiB `MX35LF1GE4AB` SPI-NAND) platform, sharing the same SoC architecture and SPI-NAND A/B layout as the Nokia XS-010S-Q SFP+ stick (CA8271S), with two board-level differences:
 
 1. **10G Copper RJ45 PHY (Marvell 88X3310)**:
    - Connected to Saturn **XFI1 (Port 6)** in **USXGMII** mode (10.3125 Gbps SerDes with symbol replication for NBASE-T: 10G / 5G / 2.5G / 1G / 100M / 10M).
@@ -45,9 +45,9 @@ Identical 6+40 MiB A/B dual-slot layout to Nokia XS-010S-Q:
 - **DTS**: `saturn/nokia_xs-010x-q.dts`
 - **Target Profile**: `CONFIG_TARGET_cortina_saturn_DEVICE_nokia_xs-010x-q=y` in `target/linux/cortina/image/Makefile`.
 
-## Firmware Requirement (`mvl_10gphy_fw.hdr`)
+## Firmware (`mvl_10gphy_fw.hdr`)
 
-Marvell's proprietary 88X3310 firmware blob is not redistributed in git. Extract `/lib/firmware/mvl_10gphy_fw.hdr` from the stock Nokia XS-010X-Q rootfs and place it into `files/lib/firmware/mvl_10gphy_fw.hdr` before building (or copy it to `/lib/firmware/mvl_10gphy_fw.hdr` on the device).
+`package/saturn/saturn-mvl88x3310-fw` bundles `/lib/firmware/mvl_10gphy_fw.hdr` (v0.3.10.0, 195,056 bytes) exclusively into the `nokia_xs-010x-q` per-device rootfs via `DEVICE_PACKAGES` (with `CONFIG_TARGET_PER_DEVICE_ROOTFS=y`, so `nokia_xs-010s-q` images remain unaffected).
 
 ## First-Time Flashing (`saturn/saturn_upgrade.sh`)
 

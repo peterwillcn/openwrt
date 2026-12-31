@@ -16,7 +16,22 @@ busybox = shutil.which("busybox-static") or shutil.which("busybox")
 if not busybox:
     sys.exit("host busybox required")
 stockcmd = "run setparts process setbootargs setdtbargs b"
-dtb_hash = "afe46fdb950364b44b661ac163a688dd5f367d8ac96fccb34bb00d4ddabaaf08"
+boards = {
+    "nokia_xs-010s-q": (
+        "Cortina Access Saturn SFP+",
+        9032,
+        "afe46fdb950364b44b661ac163a688dd5f367d8ac96fccb34bb00d4ddabaaf08",
+    ),
+    "nokia_xs-010x-q": (
+        "Cortina Access Saturn SFU",
+        8832,
+        "87ef460a0e1205042faf4b3b0f5c7d0c85f236674193c4e928383921a287f2f3",
+    ),
+}
+with tarfile.open(image) as _tf:
+    _ctrl = [m for m in _tf.getnames() if m.endswith("/CONTROL")][0]
+    board = _ctrl.split("/", 1)[0].removeprefix("sysupgrade-")
+dt_model, dtb_size, dtb_hash = boards[board]
 
 
 def put(name, data):
@@ -82,7 +97,7 @@ fw_setenv() {
     (root / "upgrade").write_text(mocks + script)
     (root / "tmp").mkdir()
     put("proc/cmdline", "ubi.mtd=rootfs0 root=/dev/mtdblock12 rootfstype=squashfs")
-    put("proc/device-tree/model", "Cortina Access Saturn SFP+")
+    put("proc/device-tree/model", dt_model)
     put("proc/meminfo", "MemAvailable: 40960 kB")
     put("proc/self/mountinfo", "1 2 31:12 / / ro - squashfs /dev/root ro")
     put("sys/class/ubi/ubi0/mtd_num", active)
@@ -163,7 +178,7 @@ for active, slot in [(4, "B"), (7, "A")]:
             assert "0x500000" in bootcmd and "0x3500000" not in bootcmd
         with tarfile.open(image) as archive:
             for n, member in [(rid-1, "kernel"+slot), (rid, "root")]:
-                data = archive.extractfile("sysupgrade-nokia_xs-010s-q/"+member).read()
+                data = archive.extractfile(f"sysupgrade-{board}/"+member).read()
                 assert (root / f"dev/mtd{n}").read_bytes() == data
         fs = "squashfs" if data[:4] == b"hsqs" else "erofs"
         if fs == "erofs":
@@ -174,11 +189,11 @@ for active, slot in [(4, "B"), (7, "A")]:
         raw = lzma.decompress(kernel[64:64+int.from_bytes(kernel[12:16], "big")])
         assert raw.count(f"SATURN_MTDROOT={rid}".encode()) == 1
         assert raw.count(b"SATURN_ROOTFS=" + fs[0].upper().encode()) == 1
-        assert hashlib.sha256((root / f"dev/mtd{rid-2}").read_bytes()[:9032]).hexdigest() == dtb_hash
+        assert hashlib.sha256((root / f"dev/mtd{rid-2}").read_bytes()[:dtb_size]).hexdigest() == dtb_hash
         if active == 7:
             assert events.count("activation") == 2
             assert (root / "dev/mtd1").read_bytes() == (root / "dev/mtd11").read_bytes()
         for i in set(range(12)) - {rid, rid-1, rid-2} - ({1, 11} if active == 7 else set()):
             assert (root / f"dev/mtd{i}").read_text() == "untouched\n"
         assert not list((root / "tmp").iterdir())
-        print(f"Stock mtd{active} -> OpenWrt {slot} verified")
+        print(f"{board}: Stock mtd{active} -> OpenWrt {slot} verified")

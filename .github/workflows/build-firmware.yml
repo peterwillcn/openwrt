@@ -210,7 +210,7 @@ jobs:
 
             ---
 
-            ### 简体中文 — Nokia XS-010S-Q 固件与主线 U-Boot 2026.10 刷写说明
+            ### 简体中文 — Nokia XS-010S-Q / XS-010X-Q 固件与主线 U-Boot 2026.10 刷写说明
 
             - **已运行本固件（OpenWrt-Ponstick 6.18）**：在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（默认启用 HTTPS 与自动跳转；早期纯 SquashFS 版本请先刷 `*-squashfs-sysupgrade.bin` 过渡）。
             - **原厂 Nokia 系统首次刷入**：下载 **`nokia_saturn_passwd.py`**（计算原厂 `ONTUSER` 及 U-Boot 中断密码）、**`saturn_upgrade.sh`**、**`*-erofs-sysupgrade.bin`** 与 **`FLASH_GUIDE.txt`**（中英双语详细指南），先 `--dry-run` 预检再刷写非活动槽。
@@ -218,7 +218,7 @@ jobs:
 
             ---
 
-            ### English — Nokia XS-010S-Q Firmware & Mainline U-Boot 2026.10 Guide
+            ### English — Nokia XS-010S-Q / XS-010X-Q Firmware & Mainline U-Boot 2026.10 Guide
 
             - **Already running OpenWrt-Ponstick 6.18**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (HTTPS enabled by default with HTTP redirect; migrate legacy SquashFS-only installs via `*-squashfs-sysupgrade.bin` first).
             - **First-time install from stock Nokia firmware**: Download **`nokia_saturn_passwd.py`** (stock `ONTUSER` & U-Boot password calculator), **`saturn_upgrade.sh`**, **`*-erofs-sysupgrade.bin`**, and **`FLASH_GUIDE.txt`** (bilingual CN/EN guide), dry-run first, then flash the inactive slot.
@@ -239,7 +239,7 @@ jobs:
 
             ---
 
-            ### 简体中文 — Nokia XS-010S-Q 固件与主线 U-Boot 2026.10 刷写说明
+            ### 简体中文 — Nokia XS-010S-Q / XS-010X-Q 固件与主线 U-Boot 2026.10 刷写说明
 
             - **已运行本固件（OpenWrt-Ponstick 6.18）**：在 LuCI **系统 › 备份与更新** 上传 `*-erofs-sysupgrade.bin`，或 SSH 执行 `sysupgrade /tmp/<镜像>.bin`（默认启用 HTTPS 与自动跳转；早期纯 SquashFS 版本请先刷 `*-squashfs-sysupgrade.bin` 过渡）。
             - **原厂 Nokia 系统首次刷入**：下载 **`nokia_saturn_passwd.py`**（计算原厂 `ONTUSER` 及 U-Boot 中断密码）、**`saturn_upgrade.sh`**、**`*-erofs-sysupgrade.bin`** 与 **`FLASH_GUIDE.txt`**（中英双语详细指南），先 `--dry-run` 预检再刷写非活动槽。
@@ -247,7 +247,7 @@ jobs:
 
             ---
 
-            ### English — Nokia XS-010S-Q Firmware & Mainline U-Boot 2026.10 Guide
+            ### English — Nokia XS-010S-Q / XS-010X-Q Firmware & Mainline U-Boot 2026.10 Guide
 
             - **Already running OpenWrt-Ponstick 6.18**: Upload `*-erofs-sysupgrade.bin` in LuCI (**System › Backup / Flash Firmware**) or run `sysupgrade /tmp/<image>.bin` over SSH (HTTPS enabled by default with HTTP redirect; migrate legacy SquashFS-only installs via `*-squashfs-sysupgrade.bin` first).
             - **First-time install from stock Nokia firmware**: Download **`nokia_saturn_passwd.py`** (stock `ONTUSER` & U-Boot password calculator), **`saturn_upgrade.sh`**, **`*-erofs-sysupgrade.bin`**, and **`FLASH_GUIDE.txt`** (bilingual CN/EN guide), dry-run first, then flash the inactive slot.
