@@ -56,10 +56,10 @@
 #include "omng_env.h"
 #include "sfp_flt.h"
 #include "sfp_io.h"
+#include "io/io.h"
 #include "gpon/pon_hal.h"
 #include "sfp_rd.h"
 #include "sfp_chip.h"     /* the board's own chip: its write and the status object */ /*@ TASKS #893 b */
-#include "io/io.h"
 #include "ucf/ucf.h"
 #include "omng_status.h"
 #include "gpon_keys.h"   /* gk_flag, THE flag truth rule */ /*@ W1280 */
@@ -1110,7 +1110,7 @@ static void br_live(void)
 	memset(st, 0, sizeof st);
 	st[0] = 0xff;
 	env_invalidate();
-	b.lane = b.src == SFP_BR_SRC_LANE ? sfp_br_lane_env() : -1;
+	b.lane = b.src == SFP_BR_SRC_LANE ? sfp_br_host_link(false) : -1;
 	int got = b.src == SFP_BR_SRC_LANE && b.lane < 0 ? -1 : sfp_env_image(0, st, false, 0);
 	env_invalidate();
 	if (got < 0) {
