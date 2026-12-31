@@ -35,7 +35,7 @@ def invoke(*args, ok=True, path=image):
 
 def setup(active):
     (root / "bin").mkdir()
-    for name in "awk cat cut dd df grep hexdump mktemp rm sha256sum stat tar tr zcat".split():
+    for name in "awk cat cut dd df grep hexdump mktemp rm sha256sum stat tar tr wc zcat".split():
         (root / "bin" / name).symlink_to(busybox)
     # Only file-backed fake devices. No real system utilities in the test PATH.
     script = installer.replace('[ -c "/dev/mtd$1" ]', '[ -f "/dev/mtd$1" ]')
@@ -47,6 +47,13 @@ def setup(active):
     mocks = r"""
 id() { echo 0; }
 sync() { :; }
+df() {
+    if [ -e fake_df_avail ]; then
+        printf 'Filesystem 1K-blocks Used Available Use%% Mounted on\ntmpfs 24576 23552 %s 95%% /tmp\n' "$(cat fake_df_avail)"
+    else
+        command df "$@"
+    fi
+}
 ubidetach() { echo detach >>events; rm -rf sys/class/ubi/ubi2; }
 flash_erase() {
     echo "erase ${1##*/} $2 $3" >>events
@@ -55,7 +62,11 @@ flash_erase() {
 nandwrite() {
     [ "$1" = -q ] && [ "$2" = -N ] || exit 2
     echo "write ${3##*/}" >>events
-    dd if="$4" of="$3" bs=131072 conv=notrunc 2>/dev/null
+    if [ "$4" = - ]; then
+        dd of="$3" bs=4096 conv=notrunc 2>/dev/null
+    else
+        dd if="$4" of="$3" bs=131072 conv=notrunc 2>/dev/null
+    fi
     if [ -e corrupt ]; then echo x >"$3"; fi
 }
 fw_printenv() { cat "env.$2"; }
@@ -105,6 +116,14 @@ for active, slot in [(4, "B"), (7, "A")]:
         rid = 11-active
         result = invoke("--dry-run", "--sha256", hashlib.sha256(image.read_bytes()).hexdigest())
         assert f"root=/dev/mtdblock{rid}" in result
+        # Verify streaming succeeds with tight /tmp (1 MiB free) and without wc, and rejects <512 KiB.
+        put("fake_df_avail", 1024)
+        (root / "bin" / "wc").unlink()
+        assert f"root=/dev/mtdblock{rid}" in invoke("--dry-run")
+        (root / "bin" / "wc").symlink_to(busybox)
+        put("fake_df_avail", 256)
+        invoke("--dry-run", ok=False)
+        (root / "fake_df_avail").unlink()
         invoke("--yes", "--sha256", "0"*64, ok=False)
         invoke(ok=False)
         for name, value in [(f"sys/class/mtd/mtd{rid}/bad_blocks", 1),

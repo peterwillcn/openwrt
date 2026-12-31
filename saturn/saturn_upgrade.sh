@@ -144,6 +144,13 @@ check_ubi() {
 hash() { sha256sum | cut -d' ' -f1; }
 magic() { hexdump -n4 -e '4/1 "%02x"' "$1"; }
 member() { tar -xOf "$image" "$prefix/$1"; }
+member_size() {
+	if have_cmd wc; then
+		member "$1" | wc -c | tr -d ' \t'
+	else
+		tar -tvf "$image" "$prefix/$1" | awk 'NR==1 {print $3}'
+	fi
+}
 
 show_pct() {
 	local label="$1" done="$2" total="$3" pct
@@ -194,7 +201,7 @@ $prefix/root" ] || die "Wrong sysupgrade board or member list"
 		     $2>(NR==5 ? 16777216 : 6291456) ||
 		     length($3)!=64 || $3!~/^[0-9a-f]+$/) exit 1}
 		END {if (NR!=5) exit 1}' "$work/CONTROL" || die "Invalid Saturn pair manifest"
-	need=$(awk -v k="kernel$target" '$1==k {n=$2} $1=="root" {n+=$2} END {print n/1024+512}' "$work/CONTROL")
+	need=512
 	[ "$(df -k /tmp | awk 'END {print $(NF-2)}')" -ge "$need" ] ||
 		die "Not enough space in /tmp (need $need KiB after upload)"
 	avail=$(awk '$1=="MemAvailable:" {print $2}' /proc/meminfo)
@@ -202,11 +209,11 @@ $prefix/root" ] || die "Wrong sysupgrade board or member list"
 	for name in kernelA kernelB root; do
 		size=$(awk -v n="$name" '$1==n {print $2}' "$work/CONTROL")
 		digest=$(awk -v n="$name" '$1==n {print $3}' "$work/CONTROL")
-		f=$work/$name
-		# Limit each extraction even if the tar header disagrees with CONTROL.
-		(ulimit -f "$((size / 512 + 1))"; member "$name" >"$f") || die "Extraction failed: $name"
-		[ "$(stat -c %s "$f")" = "$size" ] && [ "$(hash <"$f")" = "$digest" ] ||
+		[ "$(member_size "$name")" = "$size" ] && [ "$(member "$name" | hash)" = "$digest" ] ||
 			die "$name size or digest mismatch"
+		f=$work/hdr
+		(member "$name" 2>/dev/null || :) | dd bs=1 count=1028 of="$f" 2>/dev/null
+		[ "$(stat -c %s "$f")" = 1028 ] || die "Truncated $name"
 		case "$name" in
 			root) if [ "$(magic "$f")" = 68737173 ]; then
 					fstype=squashfs
@@ -231,10 +238,9 @@ $prefix/root" ] || die "Wrong sysupgrade board or member list"
 				kernel_fs=$fmt
 				if [ "$name" = "kernel$target" ]; then
 					ksize=$size; khash=$digest
-				else
-					rm "$f"
 				fi ;;
 		esac
+		rm -f "$f"
 	done
 }
 
@@ -291,10 +297,15 @@ verify() {
 write_part() {
 	local file=$1 id=$2 count=$3 digest=$4 total
 	total=$((count * block))
-	[ "$(stat -c %s "$work/$file")" = "$total" ] &&
-	[ "$(hash <"$work/$file")" = "$digest" ] || die "Staged $file changed"
-	show_pct "Writing mtd$id ($file)" 0 "$total"
-	nandwrite -q -N "/dev/mtd$id" "$work/$file" || die "Write failed on mtd$id"
+	if [ -f "$work/$file" ]; then
+		[ "$(stat -c %s "$work/$file")" = "$total" ] &&
+		[ "$(hash <"$work/$file")" = "$digest" ] || die "Staged $file changed"
+		show_pct "Writing mtd$id ($file)" 0 "$total"
+		nandwrite -q -N "/dev/mtd$id" "$work/$file" || die "Write failed on mtd$id"
+	else
+		show_pct "Writing mtd$id ($file)" 0 "$total"
+		member "$file" | nandwrite -q -N "/dev/mtd$id" - || die "Write failed on mtd$id"
+	fi
 	show_pct "Writing mtd$id ($file)" "$total" "$total"
 	printf "\n" >&2
 	verify "$file" "$id" "$count" "$digest"
@@ -304,6 +315,7 @@ install_bank() {
 	local planned=$target
 	detect
 	[ "$target" = "$planned" ] || die "Boot bank changed"
+	[ "$(hash <"$image")" = "$filehash" ] || die "Image changed"
 	check_ubi
 	if [ -n "$standby" ]; then
 		ubidetach /dev/ubi_ctrl -m "$rootfs" || die "Cannot detach $standby"
