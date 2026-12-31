@@ -118,9 +118,13 @@ struct plat {
 	struct sat_tcont_map tconts[SAT_TCONTS_MAX];
 	struct sat_queue_map queues[SAT_QUEUES_MAX];
 	struct sat_gem_map gems[SAT_GEMS_MAX];
+	struct pon_hal_svc_rule last_rules[32];
+	u32 last_nr;
+	bool rules_synced;
 };
 
 static struct plat g_sat;
+static void saturn_sync_forwarding(struct plat *p);
 
 static void evq_push(struct plat *p, const struct plat_event *e)
 {
@@ -182,7 +186,7 @@ int plat_open(struct plat **out, struct omci_ctx *ctx)
 		.queue_bytes_up = 1280u * 512u,
 		.queue_bytes_down = 512u * 512u,
 		.reading_fails_get = false,
-		.id_at_boot = false,
+		.id_at_boot = true,
 	};
 
 	if (pon_hal_is_active()) {
@@ -321,6 +325,8 @@ u64 plat_tick(struct plat *p, u64 now_ms)
 		}
 	}
 
+	saturn_sync_forwarding(p);
+
 	if (now_ms - p->quarter_epoch_ms >= 900000ull) {
 		struct plat_event ev = { .ev = PLAT_EV_QUARTER };
 		p->quarter_epoch_ms = now_ms;
@@ -357,17 +363,8 @@ int plat_id_set(struct plat *p, u32 which, const struct plat_id *id)
 	}
 	if (which & PLAT_ID_PASSWORD) {
 		u8 reg[36];
-		bool has_reg = false;
-		for (u32 i = 0; i < 36u; i++)
-			if (id->registration[i]) { has_reg = true; break; }
-		if (has_reg) {
-			memcpy(reg, id->registration, 36u);
-			(void)pon_hal_omcid_ioctl(false, 0x80240315u, reg, 36u);
-		} else {
-			memset(reg, 0, sizeof reg);
-			memcpy(reg, id->password, 10u);
-			(void)pon_hal_omcid_ioctl(false, 0x800a0315u, reg, 10u);
-		}
+		memcpy(reg, id->registration, 36u);
+		(void)pon_hal_omcid_ioctl(false, 0x80240315u, reg, 36u);
 	}
 	return PLAT_OK;
 }
@@ -658,6 +655,7 @@ static int sat_plan_clear(void *hw)
 	memset(p->tconts, 0, sizeof p->tconts);
 	memset(p->queues, 0, sizeof p->queues);
 	memset(p->gems, 0, sizeof p->gems);
+	p->rules_synced = false;
 	return PLAT_OK;
 }
 
@@ -827,7 +825,7 @@ static void sat_svc_rule_push(struct pon_hal_svc_rule *rules, u32 *nr, u32 cap,
 	}
 }
 
-static void saturn_sync_forwarding(const struct plat *p)
+static void saturn_sync_forwarding(struct plat *p)
 {
 	const struct omcid_pl_map *m = omcid_place_map();
 	struct pon_hal_svc_rule rules[32];
@@ -897,6 +895,13 @@ static void saturn_sync_forwarding(const struct plat *p)
 		nr = keep;
 	}
 
+	if (p->rules_synced && nr == p->last_nr &&
+	    (nr == 0u || memcmp(p->last_rules, rules, nr * sizeof rules[0]) == 0))
+		return;
+	if (nr)
+		memcpy(p->last_rules, rules, nr * sizeof rules[0]);
+	p->last_nr = nr;
+	p->rules_synced = true;
 	pon_hal_svc_sync(rules, nr);
 }
 
