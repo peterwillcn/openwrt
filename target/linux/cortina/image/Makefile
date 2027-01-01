@@ -10,11 +10,22 @@ EROFS_PCLUSTERSIZE := 65536
 KERNEL_LOADADDR := 0x80010000
 KERNEL_ENTRY = $(shell awk '/ kernel_entry$$/ { print "0x"$$1 }' $(LINUX_DIR)/System.map 2>/dev/null)
 
-define Image/Prepare
+define Cortina/PrepareRootfs
 	# procd drops privileges before executing /sbin/ubusd.
-	chmod 0755 $(TARGET_DIR)/sbin
-	test -x $(TARGET_DIR)/sbin/ubusd
-	python3 ../scripts/patch-taroko-tls.py $(TARGET_DIR)
+	chmod 0755 $(1)/sbin
+	test -x $(1)/sbin/ubusd
+	python3 ../scripts/patch-taroko-tls.py $(1)
+	python3 ../scripts/patch-taroko-tls.py --check $(1)
+	$(if $(SOURCE_DATE_EPOCH),find $(1)/ -mindepth 1 -execdir touch -hcd "@$(SOURCE_DATE_EPOCH)" "{}" +)
+endef
+
+define prepare_rootfs +=
+
+	$(call Cortina/PrepareRootfs,$(1))
+endef
+
+define Image/Prepare
+	$(call Cortina/PrepareRootfs,$(TARGET_DIR))
 endef
 
 define Build/saturn-slots

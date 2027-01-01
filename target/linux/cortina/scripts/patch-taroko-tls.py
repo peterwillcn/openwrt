@@ -8,7 +8,7 @@ import os, struct, sys
 
 SHF_EXECINSTR = 0x4
 
-def patch_elf(path):
+def scan_or_patch_elf(path, check_only=False):
     with open(path, "rb") as f:
         data = bytearray(f.read())
     if len(data) < 52 or data[:4] != b"\x7fELF" or data[4] != 1 or data[5] != 1:
@@ -29,16 +29,24 @@ def patch_elf(path):
         for pos in range(sh_offset, end - 3, 4):
             w = struct.unpack_from("<I", data, pos)[0]
             if (w & 0xffe0ffff) == 0x7c00e83b:
-                rt = (w >> 16) & 0x1f
-                struct.pack_into("<I", data, pos, 0x40604000 | (rt << 16))
+                if not check_only:
+                    rt = (w >> 16) & 0x1f
+                    struct.pack_into("<I", data, pos, 0x40604000 | (rt << 16))
                 count += 1
-    if count:
+    if count and not check_only:
         with open(path, "wb") as f:
             f.write(data)
     return count
 
 def main():
-    root = sys.argv[1]
+    args = sys.argv[1:]
+    check_only = False
+    if args and args[0] == "--check":
+        check_only = True
+        args = args[1:]
+    if len(args) != 1:
+        sys.exit("usage: patch-taroko-tls.py [--check] <rootfs_dir>")
+    root = args[0]
     total_insns = 0
     total_files = 0
     for dirpath, _, filenames in os.walk(root):
@@ -48,11 +56,18 @@ def main():
                 continue
             if "/lib/modules/saturn/" in p or fn in ("libca-sdk.so", "libca-plat-user.so"):
                 continue
-            c = patch_elf(p)
+            c = scan_or_patch_elf(p, check_only=check_only)
             if c:
                 total_files += 1
                 total_insns += c
-    print(f"patch-taroko-tls: patched {total_insns} instructions across {total_files} ELF files")
+                if check_only:
+                    print(f"ERROR: unpatched rdhwr $rt,$29 ({c}) in {p}", file=sys.stderr)
+    if check_only:
+        if total_insns:
+            sys.exit(f"patch-taroko-tls --check FAILED: {total_insns} unpatched instructions in {total_files} ELF files")
+        print(f"patch-taroko-tls --check OK: 0 unpatched rdhwr $rt,$29 in {root}")
+    else:
+        print(f"patch-taroko-tls: patched {total_insns} instructions across {total_files} ELF files")
 
 if __name__ == "__main__":
     main()
