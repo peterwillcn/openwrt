@@ -1553,7 +1553,20 @@ int pon_hal_gem_netdev_add(const char *ifname, u8 gem_idx, u16 gem_id)
 	return -EOPNOTSUPP;
 }
 int pon_hal_gem_netdev_del(const char *ifname) { (void)ifname; return -EOPNOTSUPP; }
-u8 pon_hal_pon_mode_get(void) { return PON_HAL_MODE_XGSPON; }
+u8 pon_hal_pon_mode_get(void)
+{
+	char buf[32];
+
+	if (sat_read_sysfs(SATURN_PON_SYS "/mode", buf, sizeof buf) == 0) {
+		if (strncmp(buf, "gpon", 4) == 0)
+			return PON_HAL_MODE_GPON;
+		if (strncmp(buf, "xgpon", 5) == 0)
+			return PON_HAL_MODE_XGPON;
+		if (strncmp(buf, "xgspon", 6) == 0)
+			return PON_HAL_MODE_XGSPON;
+	}
+	return PON_HAL_MODE_XGSPON;
+}
 int pon_hal_pon_tag_get(u8 pon_tag[8]) { (void)pon_tag; return -EOPNOTSUPP; }
 int pon_hal_xgpon_sn_get(u8 sn[8]) { (void)sn; return -EOPNOTSUPP; }
 void pon_hal_omci_ik_set(const u8 omci_ik[16]) { (void)omci_ik; }

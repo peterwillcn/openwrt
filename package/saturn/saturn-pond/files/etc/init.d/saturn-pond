@@ -159,6 +159,7 @@ start_service() {
 	if [ "$mode" -le 2 ]; then
 		procd_open_instance oamd
 		procd_set_param command /usr/sbin/oamd
+		procd_set_param data pon_mode="$mode"
 		procd_set_param respawn 3600 5 5
 		procd_set_param stdout 1
 		procd_set_param stderr 1
@@ -170,6 +171,7 @@ start_service() {
 	if [ "$mode" -ge 3 ] && [ "$mode" -le 5 ] && [ -x /usr/sbin/omcid ]; then
 		procd_open_instance omcid
 		procd_set_param command /usr/sbin/omcid
+		procd_set_param data pon_mode="$mode"
 		procd_set_param respawn 3600 5 5
 		procd_set_param stdout 1
 		procd_set_param stderr 1
@@ -180,6 +182,7 @@ start_service() {
 	# GPON fallback when omcid is absent
 	procd_open_instance saturn-pond
 	procd_set_param command /usr/sbin/saturn-pond
+	procd_set_param data pon_mode="$mode"
 	procd_set_param respawn 3600 5 5
 	procd_set_param stdout 1
 	procd_set_param stderr 1
@@ -187,7 +190,12 @@ start_service() {
 }
 
 reload_service() {
+	local i=0
 	stop
+	while [ "$i" -lt 30 ] && pidof omcid oamd saturn-pond >/dev/null 2>&1; do
+		usleep 100000 2>/dev/null || sleep 1
+		i=$((i + 1))
+	done
 	start
 }
 

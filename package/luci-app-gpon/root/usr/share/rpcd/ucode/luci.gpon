@@ -740,11 +740,25 @@ function epon_control(a) {
 	return { ok: false, error: 'unsupported_action' };
 }
 
+function saturn_sysfs_mode() {
+	const raw = readfile('/sys/class/saturn-pon/pon0/mode');
+	if (raw == null)
+		return null;
+	const n = first(/\((-?[0-9]+)\)/, raw);
+	if (n != null)
+		return saturn_mode_str(+n);
+	const w = first(/^([a-z0-9-]+)/, trim(raw));
+	if (w == 'xgpon1')
+		return 'xgpon';
+	return w;
+}
+
 function saturn_pon_status() {
 	if (stat('/sys/class/saturn-pon/pon0/mode') == null && stat('/dev/ca-sdk-dev') == null)
 		return { is_saturn: false };
 	const now = mono();
-	if (saturn_cache && now - saturn_ts < 3)
+	const cur_m = saturn_sysfs_mode();
+	if (saturn_cache && now - saturn_ts < 3 && (cur_m == null || cur_m == saturn_cache.pon_mode))
 		return saturn_cache;
 	const r = exec_argv('/usr/bin/saturn-pon-ctl', [], { secs: 4 });
 	let d = (r.rc == 0 && r.out) ? jparse(r.out) : null;
@@ -838,11 +852,20 @@ function tx_disable_set(dis) {
 function status() {
 	const now = mono();
 	if (status_cache && now - status_ts < 3) {
-		if (status_cache.platform == 'prx300') {
-			const mnl = readfile('/sys/module/pon_eth/parameters/mcast_no_learn');
-			status_cache.mcast_no_learn = (mnl != null) ? (match(trim(mnl), /^[1yY]/) ? 1 : 0) : null;
+		if (status_cache.platform == 'saturn') {
+			const cur_m = saturn_sysfs_mode();
+			if (cur_m != null && cur_m != status_cache.pon_mode) {
+				status_cache = null;
+				saturn_cache = null;
+			}
+		} else if (status_cache.platform == 'prx300') {
+			const prx = prx300_pon_status();
+			status_cache.pon_mode = prx.pon_mode;
+			status_cache.tx_disable = prx.tx_disable;
+			status_cache.mcast_no_learn = prx.mcast_no_learn;
 		}
-		return status_cache;
+		if (status_cache)
+			return status_cache;
 	}
 
 	const si = static_info();
