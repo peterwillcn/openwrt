@@ -1,30 +1,90 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
 # Confirm a successful OpenWrt boot after an A/B upgrade by clearing
-# upgrade_available and bootcount in both mirrored U-Boot env copies.
+# upgrade_available and bootcount in both mirrored U-Boot env copies,
+# and remove stale /overlay/saturn-pending left behind by a rollback.
 
 START=99
 
+saturn_bootok_cur_root() {
+	local root
+	root="$(tr ' ' '\n' </proc/cmdline | grep '^root=')"
+	case "$root" in
+		root=/dev/mtdblock4) echo 4 ;;
+		root=/dev/mtdblock7) echo 7 ;;
+		*) return 1 ;;
+	esac
+}
+
+saturn_bootok_env_root() {
+	local cmd
+	cmd=$(saturn_env_get bootcmd 2>/dev/null) || return 1
+	case "$cmd" in
+		'run setparts process0 setbootargs setdtbargs b'|\
+		'run uboot2 || run setparts process0 setbootargs setdtbargs b'|\
+		'run setparts && setenv bootargs console=ttyS0,115200 root=/dev/mtdblock4 rootfstype='*' && bootm 0x85100000 - 0x85000000')
+			echo 4 ;;
+		'run setparts process1 setbootargs setdtbargs b'|\
+		'run uboot2 || run setparts process1 setbootargs setdtbargs b'|\
+		'run setparts && setenv bootargs console=ttyS0,115200 root=/dev/mtdblock7 rootfstype='*' && bootm 0x85100000 - 0x85000000')
+			echo 7 ;;
+		*) return 1 ;;
+	esac
+}
+
+saturn_bootok_cleanup_pending() {
+	local cur_root="$1" pending_root=""
+	[ -e /overlay/saturn-pending ] || [ -e /overlay/saturn-pending.used ] || return 0
+	grep -Eq '^ubi0:(Intelligent|rootfs_data|userdata) /overlay ubifs rw,' /proc/mounts || return 0
+	if [ -e /overlay/saturn-pending ]; then
+		[ ! -L /overlay/saturn-pending ] || return 0
+		[ -f /overlay/saturn-pending/root ] || return 0
+		pending_root="$(cat /overlay/saturn-pending/root 2>/dev/null)"
+		case "$pending_root" in
+			4|7) ;;
+			*) return 0 ;;
+		esac
+		[ "$pending_root" != "$cur_root" ] || return 0
+		rm -rf /overlay/saturn-pending /overlay/saturn-pending.used
+		sync
+		logger -t saturn-bootok "Cleared stale /overlay/saturn-pending for rolled-back slot (root=mtdblock$pending_root)"
+	elif [ -e /overlay/saturn-pending.used ]; then
+		rm -rf /overlay/saturn-pending.used
+		sync
+		logger -t saturn-bootok "Cleared stale /overlay/saturn-pending.used"
+	fi
+}
+
 boot() {
 	. /lib/upgrade/platform.sh
-	local ua layout pass
+	local ua layout pass cur_root env_root
 
 	command -v fw_printenv >/dev/null && command -v fw_setenv >/dev/null || return 0
 	[ -f "$SATURN_ENV" ] || return 0
-	ua=$(saturn_env_get upgrade_available 2>/dev/null) || return 0
-	[ "$ua" = "1" ] || return 0
-	saturn_env_pair || return 0
-	layout=$(saturn_env_layout) || return 0
+	cur_root=$(saturn_bootok_cur_root) || return 0
+	env_root=$(saturn_bootok_env_root) || return 0
+	# Only confirm boot or clean up rolled-back pending state when the
+	# persistent U-Boot slot matches the slot we actually booted from.
+	[ "$env_root" = "$cur_root" ] || return 0
 
-	for pass in 1 2; do
-		printf 'upgrade_available 0\nbootcount 0\n' |
-			saturn_env_update "$layout" || return 1
-		if [ "$(saturn_env_get upgrade_available 2>/dev/null)" = 0 ] &&
-		   [ "$(saturn_env_get bootcount 2>/dev/null)" = 0 ] &&
-		   saturn_env_pair; then
-			logger -t saturn-bootok "Boot confirmed; cleared upgrade_available and bootcount"
-			return 0
-		fi
-	done
-	return 1
+	saturn_env_pair || return 0
+
+	ua=$(saturn_env_get upgrade_available 2>/dev/null) || ua=0
+	if [ "$ua" = "1" ]; then
+		layout=$(saturn_env_layout) || return 0
+		for pass in 1 2; do
+			printf 'upgrade_available 0\nbootcount 0\n' |
+				saturn_env_update "$layout" || return 1
+			if [ "$(saturn_env_get upgrade_available 2>/dev/null)" = 0 ] &&
+			   [ "$(saturn_env_get bootcount 2>/dev/null)" = 0 ] &&
+			   saturn_env_pair; then
+				logger -t saturn-bootok "Boot confirmed; cleared upgrade_available and bootcount"
+				ua=0
+				break
+			fi
+		done
+		[ "$ua" = "0" ] || return 1
+	fi
+
+	saturn_bootok_cleanup_pending "$cur_root"
 }
